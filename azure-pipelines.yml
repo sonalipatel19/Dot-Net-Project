@@ -111,8 +111,13 @@ stages:
                 Write-Host "✅ Resource group already exists: $resourceGroup"
               }
 
-              # Check if App Service Plan exists
-              $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+              # Safe check for App Service Plan (after RG is created)
+              $planExists = ""
+              try {
+                $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+              } catch {
+                $planExists = ""
+              }
 
               if (-not $planExists) {
                 Write-Host "❌ App Service Plan does not exist. Creating S1 (Windows) plan..."
