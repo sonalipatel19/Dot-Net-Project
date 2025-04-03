@@ -37,3 +37,42 @@ stages:
         projectKey: 'AzureASPWebApp'
         projectName: 'baladevops_azureaspwebapp'
         projectVersion: '1.0'
+    - task: DotNetCoreCLI@2
+      displayName: Build
+      inputs:
+        #azureSubscription: 'azureconnection'
+        command: 'build'
+        projects: '**/*.csproj'
+        arguments: '--configuration $(buildConfiguration)'
+   
+    - task: DotNetCoreCLI@2
+      inputs:
+          #azureSubscription: 'azureconnection'
+          command: 'publish'
+          publishWebProjects: true
+          arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+
+    - task: VSTest@2
+      displayName: 'Test Assemblies'
+      inputs:
+        testSelector: 'testAssemblies'
+        testAssemblyVer2: |
+          **\*test*.dll
+          !**\*TestAdapter.dll
+          !**\obj\**
+        platform: 'Any CPU'
+        configuration: 'Release'
+
+    - task: SonarCloudAnalyze@3
+      displayName: 'Run Code Analysis'
+
+    - task: SonarCloudPublish@3
+      displayName: 'Publish Quality Gate Result'
+      inputs:
+        pollingTimeoutSec: 300
+
+    - task: PublishSymbols@2
+      displayName: 'Publish symbols path'
+      inputs:
+        SearchPattern: '**/bin/**/*.pdb'
+        symbolServerType: 'TeamServices'
