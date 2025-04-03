@@ -7,13 +7,33 @@ trigger:
 - main
 
 pool:
-  vmImage: ubuntu-latest
+  vmImage: 'windows-latest'
 
-steps:
-- script: echo Hello, world!
-  displayName: 'Run a one-line script'
 
-- script: |
-    echo Add other tasks to build, test, and deploy your project.
-    echo See https://aka.ms/yaml
-  displayName: 'Run a multi-line script'
+
+stages:
+
+- stage: Build
+  jobs:
+  - job: BuildJob
+    steps:
+    - task: NuGetToolInstaller@1
+      displayName: 'Use NuGet >=6.0.0'
+      inputs:
+        versionSpec: '>=6.0.0'
+
+    - task: NuGetCommand@2
+      displayName: 'NuGet restore'
+      inputs:
+        command: 'restore'
+        restoreSolution: '**/*.sln'
+
+    - task: SonarCloudPrepare@3
+      displayName: 'Prepare analysis on SonarCloud'
+      inputs:
+        SonarQube: 'sonar'
+        organization: 'bkrrajmali'
+        scannerMode: 'dotnet'
+        projectKey: 'AzureASPWebApp'
+        projectName: 'baladevops_azureaspwebapp'
+        projectVersion: '1.0'
