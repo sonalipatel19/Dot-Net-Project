@@ -76,6 +76,9 @@ stages:
       inputs:
         SearchPattern: '**/bin/**/*.pdb'
         symbolServerType: 'TeamServices'
+
+
+
 - stage: Deploy
   displayName: 'Deploy to Azure App Service'
   dependsOn: Build
@@ -86,9 +89,9 @@ stages:
         vmImage: 'windows-latest'
       steps:
         - task: AzureCLI@2
-          displayName: 'Delete & Recreate Resource Group and Azure App Service'
+          displayName: 'Ensure Windows App Service (S1) for ASP.NET'
           inputs:
-            azureSubscription: 'azureconnection'  # Name of your Azure service connection
+            azureSubscription: 'azureconnection'
             scriptType: 'ps'
             scriptLocation: 'inlineScript'
             inlineScript: |
@@ -96,30 +99,63 @@ stages:
               $appName = "azureapps324598"
               $planName = "myAppServicePlan"
               $location = "westus"
+              $sku = "S1"
 
-              Write-Host "Checking if resource group exists..."
+              # Check if the resource group exists
               $rgExists = az group exists --name $resourceGroup | ConvertFrom-Json
 
-              if ($rgExists) {
-                Write-Host "Deleting existing resource group: $resourceGroup"
-                az group delete --name $resourceGroup --yes --no-wait
-                Start-Sleep -Seconds 60
+              if (-not $rgExists) {
+                Write-Host "❌ Resource group does not exist. Creating it..."
+                az group create --name $resourceGroup --location $location
+              } else {
+                Write-Host "✅ Resource group already exists: $resourceGroup"
               }
 
-              Write-Host "Creating resource group..."
-              az group create --name $resourceGroup --location $location
+              # Check if App Service Plan exists
+              $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
 
-              Write-Host "Creating app service plan..."
-              az appservice plan create 
-                --name $planName 
-                --resource-group $resourceGroup 
-                --location $location 
-                --sku FREE 
-                --is-linux false
+              if (-not $planExists) {
+                Write-Host "❌ App Service Plan does not exist. Creating S1 (Windows) plan..."
+                az appservice plan create `
+                  --name $planName `
+                  --resource-group $resourceGroup `
+                  --location $location `
+                  --sku $sku `
+                  --is-linux false
+              } else {
+                Write-Host "✅ App Service Plan already exists: $planName"
+              }
 
-              Write-Host "Creating web app..."
-              az webapp create 
-                --name $appName 
-                --resource-group $resourceGroup 
-                --plan $planName 
-                --runtime "DOTNET|8.0"
+              # Check if Web App exists
+              $webAppExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+
+              if ($webAppExists) {
+                Write-Host "🗑️ Web App exists. Deleting it..."
+                az webapp delete --name $appName --resource-group $resourceGroup
+              }
+
+              Write-Host "🚀 Creating Windows Web App for ASP.NET with .NET 8 runtime..."
+              az webapp create `
+                --name $appName `
+                --resource-group $resourceGroup `
+                --plan $planName `
+                --runtime "DOTNET|8.0" `
+                --deployment-local-git false
+
+              Write-Host "✅ Windows Web App '$appName' is ready on S1 plan."
+
+        - task: DownloadBuildArtifacts@0
+          displayName: 'Download Build Artifacts'
+          inputs:
+            buildType: 'current'
+            downloadType: 'single'
+            artifactName: 'drop'
+            downloadPath: '$(System.ArtifactsDirectory)'
+
+        - task: AzureWebApp@1
+          displayName: 'Deploy to Azure App Service'
+          inputs:
+            azureSubscription: 'azureconnection'
+            appType: 'webApp'
+            appName: 'azureapps324598'
+            package: '$(System.ArtifactsDirectory)/drop/webapp.zip'
