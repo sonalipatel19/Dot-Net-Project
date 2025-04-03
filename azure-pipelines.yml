@@ -76,3 +76,50 @@ stages:
       inputs:
         SearchPattern: '**/bin/**/*.pdb'
         symbolServerType: 'TeamServices'
+- stage: Deploy
+  displayName: 'Deploy to Azure App Service'
+  dependsOn: Build
+  jobs:
+    - job: DeployWebApp
+      displayName: 'Deploy Web App to Azure'
+      pool:
+        vmImage: 'windows-latest'
+      steps:
+        - task: AzureCLI@2
+          displayName: 'Delete & Recreate Resource Group and Azure App Service'
+          inputs:
+            azureSubscription: 'azureconnection'  # Name of your Azure service connection
+            scriptType: 'ps'
+            scriptLocation: 'inlineScript'
+            inlineScript: |
+              $resourceGroup = "myResourceGroup"
+              $appName = "azureapps324598"
+              $planName = "myAppServicePlan"
+              $location = "westus"
+
+              Write-Host "Checking if resource group exists..."
+              $rgExists = az group exists --name $resourceGroup | ConvertFrom-Json
+
+              if ($rgExists) {
+                Write-Host "Deleting existing resource group: $resourceGroup"
+                az group delete --name $resourceGroup --yes --no-wait
+                Start-Sleep -Seconds 60
+              }
+
+              Write-Host "Creating resource group..."
+              az group create --name $resourceGroup --location $location
+
+              Write-Host "Creating app service plan..."
+              az appservice plan create 
+                --name $planName 
+                --resource-group $resourceGroup 
+                --location $location 
+                --sku FREE 
+                --is-linux false
+
+              Write-Host "Creating web app..."
+              az webapp create 
+                --name $appName 
+                --resource-group $resourceGroup 
+                --plan $planName 
+                --runtime "DOTNET|8.0"
