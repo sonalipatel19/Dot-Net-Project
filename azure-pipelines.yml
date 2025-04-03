@@ -101,6 +101,7 @@ stages:
               $planName = "myAppServicePlan"
               $location = "westus"
               $sku = "S1"
+              $runtime = "DOTNETCORE|8.0"  # Corrected runtime format
 
               # Verify Azure connection
               Write-Host "##[section]Verifying Azure connection..."
@@ -142,7 +143,7 @@ stages:
                 --name $appName `
                 --resource-group $resourceGroup `
                 --plan $planName `
-                --runtime 'DOTNET|8.0'
+                --runtime $runtime
 
               if ($LASTEXITCODE -ne 0) {
                 Write-Host "##vso[task.logissue type=error]Failed to create/update web app"
