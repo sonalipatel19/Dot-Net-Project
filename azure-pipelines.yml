@@ -32,7 +32,7 @@ stages:
       displayName: 'Prepare analysis on SonarCloud'
       inputs:
         SonarQube: 'sonar'
-        organization: 'BalaDevOps'
+        organization: 'baladevops'
         scannerMode: 'dotnet'
         projectKey: 'AzureASPWebApp'
         projectName: 'baladevops_azureaspwebapp'
