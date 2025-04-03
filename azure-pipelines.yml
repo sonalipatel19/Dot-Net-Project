@@ -82,89 +82,106 @@ stages:
 - stage: Deploy
   displayName: 'Deploy to Azure App Service'
   dependsOn: Build
+
   jobs:
-    - job: DeployWebApp
-      displayName: 'Deploy Web App to Azure'
-      pool:
-        vmImage: 'windows-latest'
-      steps:
-        - task: AzureCLI@2
-          displayName: 'Setup Azure App Service Infrastructure'
-          inputs:
-            azureSubscription: 'azureconnection'
-            scriptType: 'ps'
-            scriptLocation: 'inlineScript'
-            inlineScript: |
-              # Parameters
-              $resourceGroup = "myResourceGroup"
-              $appName = "azureapps324598"
-              $planName = "myAppServicePlan"
-              $location = "westus"
-              $sku = "S1"
-              $runtime = "dotnet:9"  # Corrected runtime format
+  - job: DeployWebApp
+    displayName: 'Deploy Web App to Azure'
+    pool:
+      vmImage: 'windows-latest'
 
-              # Verify Azure connection
-              Write-Host "##[section]Verifying Azure connection..."
-              $account = az account show 2>&1
+    steps:
+    - task: AzureCLI@2
+      displayName: 'Setup Azure App Service Infrastructure'
+      inputs:
+        azureSubscription: 'azureconnection'
+        scriptType: 'ps'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          # Parameters
+          $resourceGroup = "myResourceGroup"
+          $appName = "azureapps324598"
+          $planName = "myAppServicePlan"
+          $location = "westus"
+          $sku = "S1"
+          $runtime = "dotnet:9"
+
+          # Verify Azure connection
+          Write-Host "##[section]Verifying Azure connection..."
+          try {
+              $account = az account show | ConvertFrom-Json
+              Write-Host "Connected to subscription: $($account.name) (ID: $($account.id))"
+              Write-Host "Available runtimes for Windows:"
+              az webapp list-runtimes --os Windows
+          } catch {
+              Write-Host "##[error]Azure authentication failed"
+              exit 1
+          }
+
+          # Create resource group if not exists
+          if (-not (az group exists --name $resourceGroup)) {
+              Write-Host "##[section]Creating resource group..."
+              az group create --name $resourceGroup --location $location
               if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##[error]Not authenticated with Azure"
+                  Write-Host "##[error]Failed to create resource group"
                   exit 1
               }
-              Write-Host "Connected to Azure subscription: $(($account | ConvertFrom-Json).name)"
+          }
 
-              # Create resource group if not exists
-              if (-not (az group exists --name $resourceGroup)) {
-                Write-Host "Creating resource group..."
-                az group create --name $resourceGroup --location $location
-                if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##vso[task.logissue type=error]Failed to create resource group"
+          # Create app service plan if not exists
+          $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+          if (-not $planExists) {
+              Write-Host "##[section]Creating app service plan..."
+              az appservice plan create `
+                --name $planName `
+                --resource-group $resourceGroup `
+                --location $location `
+                --sku $sku `
+                --is-linux false
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##[error]Failed to create app service plan"
                   exit 1
-                }
               }
+          }
 
-              # Create app service plan if not exists
-              $planExists = az appservice plan list --resource-group $resourceGroup --query "[?name=='$planName'].name" --output tsv
-              if (-not $planExists) {
-                Write-Host "Creating app service plan..."
-                az appservice plan create `
-                  --name $planName `
-                  --resource-group $resourceGroup `
-                  --location $location `
-                  --sku $sku
-                if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##vso[task.logissue type=error]Failed to create app service plan"
-                  exit 1
-                }
-              }
+          # Check for existing web app
+          Write-Host "##[section]Checking for existing web app..."
+          $existingApp = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
 
-              # Create or update web app
-              Write-Host "Creating/updating web app..."
-              az webapp up `
+          if ($existingApp) {
+              Write-Host "##[section]Updating existing web app configuration..."
+              az webapp config set `
+                --name $appName `
+                --resource-group $resourceGroup `
+                --net-framework-version "v9.0"
+          } else {
+              Write-Host "##[section]Creating new web app..."
+              az webapp create `
                 --name $appName `
                 --resource-group $resourceGroup `
                 --plan $planName `
                 --runtime $runtime
+          }
 
-              if ($LASTEXITCODE -ne 0) {
-                Write-Host "##vso[task.logissue type=error]Failed to create/update web app"
-                exit 1
-              }
+          if ($LASTEXITCODE -ne 0) {
+              Write-Host "##[error]Web app operation failed"
+              exit 1
+          }
 
-              Write-Host "✅ Azure infrastructure successfully provisioned"
+          Write-Host "##[section]✅ Web app configured with .NET 9"
 
-        - task: DownloadBuildArtifacts@0
-          displayName: 'Download Build Artifacts'
-          inputs:
-            buildType: 'current'
-            downloadType: 'single'
-            artifactName: 'drop'
-            downloadPath: '$(System.ArtifactsDirectory)'
+    - task: DownloadBuildArtifacts@0
+      displayName: 'Download Build Artifacts'
+      inputs:
+        buildType: 'current'
+        downloadType: 'single'
+        artifactName: 'drop'
+        downloadPath: '$(System.ArtifactsDirectory)'
 
-        - task: AzureWebApp@1
-          displayName: 'Deploy Application Package'
-          inputs:
-            azureSubscription: 'azureconnection'
-            appType: 'webApp'
-            appName: 'azureapps324598'
-            package: '$(System.ArtifactsDirectory)/drop/**/*.zip'
-            deploymentMethod: 'auto'
+    - task: AzureWebApp@1
+      displayName: 'Deploy Application Package'
+      inputs:
+        azureSubscription: 'azureconnection'
+        appType: 'webApp'
+        appName: 'azureapps324598'
+        package: '$(System.ArtifactsDirectory)/drop/**/*.zip'
+        deploymentMethod: 'auto'
