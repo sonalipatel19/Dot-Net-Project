@@ -95,6 +95,7 @@ stages:
             scriptType: 'ps'
             scriptLocation: 'inlineScript'
             inlineScript: |
+              # Parameters
               $resourceGroup = "myResourceGroup"
               $appName = "azureapps324598"
               $planName = "myAppServicePlan"
@@ -103,52 +104,54 @@ stages:
 
               # Check if the resource group exists
               $rgExists = az group exists --name $resourceGroup | ConvertFrom-Json
-
               if (-not $rgExists) {
-                Write-Host "❌ Resource group does not exist. Creating it..."
+                Write-Host "Creating Resource Group..."
                 az group create --name $resourceGroup --location $location
-              } else {
-                Write-Host "✅ Resource group already exists: $resourceGroup"
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to create resource group"
+                  exit 1
+                }
               }
 
-              # Safe check for App Service Plan (after RG is created)
-              $planExists = ""
-              try {
-                $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-              } catch {
-                $planExists = ""
-              }
-
+              # Check for App Service Plan
+              $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
               if (-not $planExists) {
-                Write-Host "❌ App Service Plan does not exist. Creating S1 (Windows) plan..."
+                Write-Host "Creating App Service Plan..."
                 az appservice plan create `
                   --name $planName `
                   --resource-group $resourceGroup `
                   --location $location `
-                  --sku $sku `
-            
-              } else {
-                Write-Host "✅ App Service Plan already exists: $planName"
+                  --sku $sku
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=error]Failed to create App Service Plan"
+                  exit 1
+                }
               }
 
               # Check if Web App exists
-              # Check if Web App exists safely
-              $webAppExists = ""
-              try {
-                   $webAppExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-                  } catch {
-                    $webAppExists = ""
-                  }
-
-
+              $webAppExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
               if ($webAppExists) {
-                Write-Host "🗑️ Web App exists. Deleting it..."
+                Write-Host "Deleting existing Web App..."
                 az webapp delete --name $appName --resource-group $resourceGroup
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "##vso[task.logissue type=warning]Failed to delete existing web app (may not exist)"
+                }
               }
 
-              Write-Host "🚀 Creating Windows Web App for ASP.NET with .NET 8 runtime..."
-                  az webapp create --name $appName --resource-group $resourceGroup --plan $planName --runtime "DOTNETCORE:8.0"
-               Write-Host "✅ Windows Web App '$appName' is ready on $planName plan."
+              # Create Web App
+              Write-Host "Creating Web Application..."
+              az webapp create `
+                --name $appName `
+                --resource-group $resourceGroup `
+                --plan $planName `
+                --runtime 'DOTNET|8.0'
+              
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "##vso[task.logissue type=error]Failed to create Web App"
+                exit 1
+              }
+
+              Write-Host "✅ Deployment infrastructure ready"
 
         - task: DownloadBuildArtifacts@0
           displayName: 'Download Build Artifacts'
@@ -164,4 +167,5 @@ stages:
             azureSubscription: 'azureconnection'
             appType: 'webApp'
             appName: 'azureapps324598'
-            package: '$(System.ArtifactsDirectory)/drop/webapp.zip'
+            package: '$(System.ArtifactsDirectory)/drop/**/*.zip'
+            deploymentMethod: 'auto'
