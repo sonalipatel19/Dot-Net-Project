@@ -126,7 +126,7 @@ stages:
                   --resource-group $resourceGroup `
                   --location $location `
                   --sku $sku `
-                  --is-linux false
+            
               } else {
                 Write-Host "✅ App Service Plan already exists: $planName"
               }
