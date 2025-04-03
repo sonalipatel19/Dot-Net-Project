@@ -101,7 +101,7 @@ stages:
               $planName = "myAppServicePlan"
               $location = "westus"
               $sku = "S1"
-              $runtime = "DOTNETCORE|8.0"  # Corrected runtime format
+              $runtime = "dotnet:9"  # Corrected runtime format
 
               # Verify Azure connection
               Write-Host "##[section]Verifying Azure connection..."
