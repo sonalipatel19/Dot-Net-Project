@@ -151,7 +151,7 @@ stages:
                   --name $appName `
                   --resource-group $resourceGroup `
                   --plan $planName `
-                  --runtime 'DOTNET|6.0' `
+                  --runtime 'DOTNETCORE|8.0' `
                   --deployment-local-git false
 
               Write-Host "✅ Windows Web App '$appName' is ready on S1 plan."
