@@ -79,6 +79,7 @@ stages:
 
 
 
+
 - stage: Deploy
   displayName: 'Deploy to Azure App Service'
   dependsOn: Build
@@ -109,65 +110,57 @@ stages:
           Write-Host "##[section]Verifying Azure connection..."
           try {
               $account = az account show | ConvertFrom-Json
-              Write-Host "Connected to subscription: $($account.name) (ID: $($account.id))"
-              Write-Host "Available runtimes for Windows:"
-              az webapp list-runtimes --os Windows
+              Write-Host "Connected to subscription: $($account.name)"
           } catch {
               Write-Host "##[error]Azure authentication failed"
               exit 1
           }
 
-          # Create resource group if not exists
-          if (-not (az group exists --name $resourceGroup)) {
-              Write-Host "##[section]Creating resource group..."
+          # Create resource group if not exists (silent check)
+          if (-not (az group exists --name $resourceGroup 2>$null)) {
+              Write-Host "Creating resource group..."
               az group create --name $resourceGroup --location $location
-              if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##[error]Failed to create resource group"
-                  exit 1
-              }
+              if ($LASTEXITCODE -ne 0) { exit 1 }
           }
 
-          # Create app service plan if not exists
+          # Create app service plan if not exists (silent check)
           $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
           if (-not $planExists) {
-              Write-Host "##[section]Creating app service plan..."
+              Write-Host "Creating app service plan..."
               az appservice plan create `
                 --name $planName `
                 --resource-group $resourceGroup `
                 --location $location `
                 --sku $sku `
                 --is-linux false
-              if ($LASTEXITCODE -ne 0) {
-                  Write-Host "##[error]Failed to create app service plan"
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+          # Create web app (handle not-found errors gracefully)
+          Write-Host "Creating web app..."
+          az webapp create `
+            --name $appName `
+            --resource-group $resourceGroup `
+            --plan $planName `
+            --runtime $runtime 2>&1 | Tee-Object -Variable createOutput
+
+          if ($LASTEXITCODE -ne 0) {
+              if ($createOutput -like "*ResourceNotFound*") {
+                  Write-Host "##[warning]Clean error - proceeding with creation"
+                  # Retry creation
+                  az webapp create `
+                    --name $appName `
+                    --resource-group $resourceGroup `
+                    --plan $planName `
+                    --runtime $runtime
+                  if ($LASTEXITCODE -ne 0) { exit 1 }
+              } else {
+                  Write-Host "##[error]Web app creation failed"
                   exit 1
               }
           }
 
-          # Check for existing web app
-          Write-Host "##[section]Checking for existing web app..."
-          $existingApp = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-
-          if ($existingApp) {
-              Write-Host "##[section]Updating existing web app configuration..."
-              az webapp config set `
-                --name $appName `
-                --resource-group $resourceGroup `
-                --net-framework-version "v9.0"
-          } else {
-              Write-Host "##[section]Creating new web app..."
-              az webapp create `
-                --name $appName `
-                --resource-group $resourceGroup `
-                --plan $planName `
-                --runtime $runtime
-          }
-
-          if ($LASTEXITCODE -ne 0) {
-              Write-Host "##[error]Web app operation failed"
-              exit 1
-          }
-
-          Write-Host "##[section]✅ Web app configured with .NET 9"
+          Write-Host "##[section]✅ Web app successfully configured"
 
     - task: DownloadBuildArtifacts@0
       displayName: 'Download Build Artifacts'
