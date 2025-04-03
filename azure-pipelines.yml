@@ -148,11 +148,11 @@ stages:
 
               Write-Host "🚀 Creating Windows Web App for ASP.NET with .NET 8 runtime..."
               az webapp create `
-                --name $appName `
-                --resource-group $resourceGroup `
-                --plan $planName `
-                --runtime "DOTNET|8.0" `
-                --deployment-local-git false
+                  --name $appName `
+                  --resource-group $resourceGroup `
+                  --plan $planName `
+                  --runtime 'DOTNET|8.0' `
+                  --deployment-local-git false
 
               Write-Host "✅ Windows Web App '$appName' is ready on S1 plan."
 
