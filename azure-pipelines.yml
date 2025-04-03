@@ -102,12 +102,14 @@ stages:
               $location = "westus"
               $sku = "S1"
 
-              # Set subscription context
-              az account set --subscription "7768e092-1f72-49eb-8917-b8898640f46"
+              # Verify Azure connection
+              Write-Host "##[section]Verifying Azure connection..."
+              $account = az account show 2>&1
               if ($LASTEXITCODE -ne 0) {
-                Write-Host "##vso[task.logissue type=error]Failed to set subscription context"
-                exit 1
+                  Write-Host "##[error]Not authenticated with Azure"
+                  exit 1
               }
+              Write-Host "Connected to Azure subscription: $(($account | ConvertFrom-Json).name)"
 
               # Create resource group if not exists
               if (-not (az group exists --name $resourceGroup)) {
