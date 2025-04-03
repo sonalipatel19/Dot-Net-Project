@@ -132,7 +132,14 @@ stages:
               }
 
               # Check if Web App exists
-              $webAppExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+              # Check if Web App exists safely
+              $webAppExists = ""
+              try {
+                   $webAppExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+                  } catch {
+                    $webAppExists = ""
+                  }
+
 
               if ($webAppExists) {
                 Write-Host "🗑️ Web App exists. Deleting it..."
