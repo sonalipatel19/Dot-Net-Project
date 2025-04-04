@@ -7,7 +7,7 @@ pool:
 variables:
   buildConfiguration: 'Release'
   resourceGroupName: 'rg-webapp-demo'
-  location: 'westus'
+  location: 'eastus'
   appName: 'webapp-demo-324598'
   appServicePlanName: 'asp-webapp-demo'
 
@@ -64,7 +64,7 @@ stages:
         deploy:
           steps:
           - task: AzureCLI@2
-            displayName: 'Create and Configure Web App'
+            displayName: 'Verify Resources'
             inputs:
               azureSubscription: 'azureconnection'
               scriptType: 'ps'
@@ -78,42 +78,29 @@ stages:
                     exit 1 
                 }
 
-                # Create resource group if not exists
-                Write-Host "Creating/verifying resource group..."
-                az group create --name "$(resourceGroupName)" --location "$(location)" --output none
-                if ($LASTEXITCODE -ne 0) { exit 1 }
+                # Check if resources exist
+                Write-Host "Verifying required resources..."
+                
+                # Check resource group
+                $rgExists = az group exists --name "$(resourceGroupName)"
+                if ($rgExists -eq "false") {
+                    Write-Host "##[error]Resource group '$(resourceGroupName)' not found"
+                    exit 1
+                }
 
-                # Create app service plan if not exists
-                Write-Host "Creating/verifying app service plan..."
-                az appservice plan create `
-                    --name "$(appServicePlanName)" `
-                    --resource-group "$(resourceGroupName)" `
-                    --location "$(location)" `
-                    --sku "S1" `
-                    --output none
-                if ($LASTEXITCODE -ne 0) { exit 1 }
+                # Check app service plan
+                $planExists = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
+                if (-not $planExists) {
+                    Write-Host "##[error]App Service Plan '$(appServicePlanName)' not found"
+                    exit 1
+                }
 
-                # Create web app (without checking existence first)
-                Write-Host "Creating/updating web app..."
-                az webapp create `
-                    --name "$(appName)" `
-                    --resource-group "$(resourceGroupName)" `
-                    --plan "$(appServicePlanName)" `
-                    --runtime "dotnet:7" `
-                    --output none
-                if ($LASTEXITCODE -ne 0) { exit 1 }
-
-                # Configure web app settings
-                Write-Host "Configuring web app settings..."
-                az webapp config set `
-                    --name "$(appName)" `
-                    --resource-group "$(resourceGroupName)" `
-                    --net-framework-version "v7.0" `
-                    --http20-enabled true `
-                    --min-tls-version "1.2" `
-                    --web-sockets-enabled false `
-                    --output none
-                if ($LASTEXITCODE -ne 0) { exit 1 }
+                # Check web app
+                $webappExists = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
+                if (-not $webappExists) {
+                    Write-Host "##[error]Web App '$(appName)' not found"
+                    exit 1
+                }
 
           - task: AzureWebApp@1
             displayName: 'Deploy to Azure Web App'
