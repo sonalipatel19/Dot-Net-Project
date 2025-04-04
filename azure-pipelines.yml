@@ -7,7 +7,7 @@ pool:
 variables:
   buildConfiguration: 'Release'
   resourceGroupName: 'rg-webapp-demo'
-  location: 'eastus'
+  location: 'westus'
   appName: 'webapp-demo-324598'
   appServicePlanName: 'asp-webapp-demo'
 
