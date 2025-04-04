@@ -70,6 +70,10 @@ stages:
               scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
+                # Enable verbose output
+                $VerbosePreference = 'Continue'
+                $ErrorActionPreference = 'Continue'
+
                 # Verify Azure connection
                 Write-Host "##[section]Verifying Azure connection..."
                 az account show --output none
@@ -94,20 +98,36 @@ stages:
 
                 while (-not $planCreated -and $retryCount -lt $maxRetries) {
                     try {
-                        $planExists = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" 2>$null
-                        if (-not $planExists) {
+                        Write-Host "Checking if App Service Plan exists..."
+                        $planCheck = az appservice plan list --resource-group "$(resourceGroupName)" --query "[?name=='$(appServicePlanName)']" --output json
+                        Write-Host "Plan check result: $planCheck"
+                        
+                        if ($planCheck -eq "[]") {
                             Write-Host "Creating app service plan '$(appServicePlanName)'..."
-                            az appservice plan create `
+                            $result = az appservice plan create `
                                 --name "$(appServicePlanName)" `
                                 --resource-group "$(resourceGroupName)" `
                                 --sku B1 `
                                 --location "$(location)" `
-                                --is-linux false
+                                --is-linux false `
+                                --verbose
+
+                            Write-Host "App Service Plan creation result: $result"
+                            
+                            # Verify creation
+                            $verifyPlan = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --output json
+                            if ($verifyPlan) {
+                                Write-Host "App Service Plan created successfully"
+                                $planCreated = $true
+                            }
+                        } else {
+                            Write-Host "App Service Plan already exists"
+                            $planCreated = $true
                         }
-                        $planCreated = $true
                     }
                     catch {
                         $retryCount++
+                        Write-Host "##[warning]Error creating App Service Plan: $_"
                         if ($retryCount -lt $maxRetries) {
                             Write-Host "Retry $retryCount of $maxRetries for creating app service plan..."
                             Start-Sleep -Seconds 30
@@ -127,19 +147,35 @@ stages:
 
                 while (-not $webappCreated -and $retryCount -lt $maxRetries) {
                     try {
-                        $webappExists = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" 2>$null
-                        if (-not $webappExists) {
+                        Write-Host "Checking if Web App exists..."
+                        $webappCheck = az webapp list --resource-group "$(resourceGroupName)" --query "[?name=='$(appName)']" --output json
+                        Write-Host "Web App check result: $webappCheck"
+
+                        if ($webappCheck -eq "[]") {
                             Write-Host "Creating web app '$(appName)'..."
-                            az webapp create `
+                            $result = az webapp create `
                                 --name "$(appName)" `
                                 --resource-group "$(resourceGroupName)" `
                                 --plan "$(appServicePlanName)" `
-                                --runtime "dotnet:7"
+                                --runtime "dotnet:7" `
+                                --verbose
+
+                            Write-Host "Web App creation result: $result"
+                            
+                            # Verify creation
+                            $verifyWebapp = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" --output json
+                            if ($verifyWebapp) {
+                                Write-Host "Web App created successfully"
+                                $webappCreated = $true
+                            }
+                        } else {
+                            Write-Host "Web App already exists"
+                            $webappCreated = $true
                         }
-                        $webappCreated = $true
                     }
                     catch {
                         $retryCount++
+                        Write-Host "##[warning]Error creating Web App: $_"
                         if ($retryCount -lt $maxRetries) {
                             Write-Host "Retry $retryCount of $maxRetries for creating web app..."
                             Start-Sleep -Seconds 30
