@@ -7,7 +7,7 @@ pool:
 variables:
   buildConfiguration: 'Release'
   resourceGroupName: 'rg-webapp-demo'
-  location: 'westus'
+  location: 'eastus'
   appName: 'webapp-demo-324598'
   appServicePlanName: 'asp-webapp-demo'
 
@@ -90,10 +90,11 @@ stages:
                     --resource-group "$(resourceGroupName)" `
                     --location "$(location)" `
                     --sku "S1" `
+                    --os-type "Windows" `
                     --output none
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-                # Create or update web app
+                # Create web app (without checking existence first)
                 Write-Host "Creating/updating web app..."
                 az webapp create `
                     --name "$(appName)" `
