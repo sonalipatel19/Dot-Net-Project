@@ -72,7 +72,7 @@ stages:
               inlineScript: |
                 # Verify Azure connection
                 Write-Host "##[section]Verifying Azure connection..."
-                az account show
+                az account show --output none
                 if ($LASTEXITCODE -ne 0) { 
                     Write-Host "##[error]Failed to authenticate with Azure"
                     exit 1 
@@ -80,7 +80,7 @@ stages:
 
                 # Create resource group if not exists
                 Write-Host "Creating/verifying resource group..."
-                az group create --name "$(resourceGroupName)" --location "$(location)"
+                az group create --name "$(resourceGroupName)" --location "$(location)" --output none
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
                 # Create app service plan if not exists
@@ -90,6 +90,8 @@ stages:
                     --resource-group "$(resourceGroupName)" `
                     --location "$(location)" `
                     --sku "S1" `
+                    --os-type "Windows" `
+                    --output none
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
                 # Create or update web app
@@ -98,7 +100,8 @@ stages:
                     --name "$(appName)" `
                     --resource-group "$(resourceGroupName)" `
                     --plan "$(appServicePlanName)" `
-                    --runtime "DOTNETCORE|7.0"
+                    --runtime "dotnet:7" `
+                    --output none
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
                 # Configure web app settings
@@ -109,7 +112,8 @@ stages:
                     --net-framework-version "v7.0" `
                     --http20-enabled true `
                     --min-tls-version "1.2" `
-                    --web-sockets-enabled false
+                    --web-sockets-enabled false `
+                    --output none
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
           - task: AzureWebApp@1
