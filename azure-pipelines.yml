@@ -64,7 +64,7 @@ stages:
         deploy:
           steps:
           - task: AzureCLI@2
-            displayName: 'Verify Resources'
+            displayName: 'Create and Verify Resources'
             inputs:
               azureSubscription: 'azureconnection'
               scriptType: 'ps'
@@ -78,29 +78,34 @@ stages:
                     exit 1 
                 }
 
-                # Check if resources exist
-                Write-Host "Verifying required resources..."
-                
-                # Check resource group
+                # Create/verify resource group
+                Write-Host "Creating/verifying resource group..."
                 $rgExists = az group exists --name "$(resourceGroupName)"
                 if ($rgExists -eq "false") {
-                    Write-Host "##[error]Resource group '$(resourceGroupName)' not found"
-                    exit 1
+                    Write-Host "Creating resource group '$(resourceGroupName)'..."
+                    az group create --name "$(resourceGroupName)" --location "$(location)" --output none
                 }
 
-                # Check app service plan
+                # Create/verify app service plan
+                Write-Host "Creating/verifying app service plan..."
                 $planExists = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
                 if (-not $planExists) {
-                    Write-Host "##[error]App Service Plan '$(appServicePlanName)' not found"
-                    exit 1
+                    Write-Host "Creating app service plan '$(appServicePlanName)'..."
+                    az appservice plan create --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --sku B1 --location "$(location)" --output none
                 }
 
-                # Check web app
+                # Create/verify web app
+                Write-Host "Creating/verifying web app..."
                 $webappExists = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
                 if (-not $webappExists) {
-                    Write-Host "##[error]Web App '$(appName)' not found"
-                    exit 1
+                    Write-Host "Creating web app '$(appName)'..."
+                    az webapp create --name "$(appName)" --resource-group "$(resourceGroupName)" --plan "$(appServicePlanName)" --runtime "dotnet:7" --output none
                 }
+
+                # Configure web app settings
+                Write-Host "Configuring web app settings..."
+                az webapp config set --name "$(appName)" --resource-group "$(resourceGroupName)" --always-on true --output none
+                az webapp config appsettings set --name "$(appName)" --resource-group "$(resourceGroupName)" --settings WEBSITE_RUN_FROM_PACKAGE="1" --output none
 
           - task: AzureWebApp@1
             displayName: 'Deploy to Azure Web App'
