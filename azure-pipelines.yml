@@ -90,7 +90,7 @@ stages:
                     --resource-group "$(resourceGroupName)" `
                     --location "$(location)" `
                     --sku "S1" `
-                    --is-linux false
+                    --os-type "Windows"
                 if ($LASTEXITCODE -ne 0) { exit 1 }
 
                 # Create or update web app
