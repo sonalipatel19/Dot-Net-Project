@@ -1,22 +1,17 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
-
-# trigger:
-# - main
-
-# pool:
-#   vmImage: 'windows-latest'
-
 trigger:
   - main
 
 pool:
   vmImage: 'windows-latest'
 
-stages:
+variables:
+  buildConfiguration: 'Release'
+  resourceGroupName: 'rg-webapp-demo'
+  location: 'eastus'
+  appName: 'webapp-demo-324598'
+  appServicePlanName: 'asp-webapp-demo'
 
+stages:
 - stage: Build
   jobs:
   - job: BuildJob
@@ -32,154 +27,115 @@ stages:
         command: 'restore'
         restoreSolution: '**/*.sln'
 
-    # - task: SonarCloudPrepare@3
-    #   displayName: 'Prepare analysis on SonarCloud'
-    #   inputs:
-    #     SonarQube: 'sonar'
-    #     organization: 'baladevops'
-    #     scannerMode: 'dotnet'
-    #     projectKey: 'AzureASPWebApp'
-    #     projectName: 'baladevops_azureaspwebapp'
-    #     projectVersion: '1.0'
-
     - task: DotNetCoreCLI@2
       displayName: 'Build'
       inputs:
         command: 'build'
         projects: '**/*.csproj'
-        arguments: '--configuration $(BuildConfiguration)'
+        arguments: '--configuration $(buildConfiguration)'
 
     - task: DotNetCoreCLI@2
       displayName: 'Publish'
       inputs:
         command: 'publish'
         publishWebProjects: true
-        arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+        arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+        zipAfterPublish: true
 
-    # - task: VSTest@2
-    #   displayName: 'Test Assemblies'
-    #   inputs:
-    #     testSelector: 'testAssemblies'
-    #     testAssemblyVer2: |
-    #       **\*test*.dll
-    #       !**\*TestAdapter.dll
-    #       !**\obj\**
-    #     platform: 'Any CPU'
-    #     configuration: 'Release'
-
-    # - task: SonarCloudAnalyze@3
-    #   displayName: 'Run Code Analysis'
-
-    # - task: SonarCloudPublish@3
-    #   displayName: 'Publish Quality Gate Result'
-    #   inputs:
-    #     pollingTimeoutSec: 300
-
-    # - task: PublishSymbols@2
-    #   displayName: 'Publish symbols path'
-    #   inputs:
-    #     SearchPattern: '**/bin/**/*.pdb'
-    #     symbolServerType: 'TeamServices'
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish Artifacts'
+      inputs:
+        pathToPublish: '$(Build.ArtifactStagingDirectory)'
+        artifactName: 'drop'
+        publishLocation: 'Container'
 
 - stage: Deploy
   displayName: 'Deploy to Azure App Service'
   dependsOn: Build
+  condition: succeeded()
   jobs:
-  - job: DeployWebApp
+  - deployment: DeployWebApp
     displayName: 'Deploy Web App to Azure'
+    environment: 'production'
     pool:
       vmImage: 'windows-latest'
-    steps:
-    - task: AzureCLI@2
-      displayName: 'Create and Configure Web App'
-      inputs:
-        azureSubscription: 'azureconnection'
-        scriptType: 'ps'
-        scriptLocation: 'inlineScript'
-        inlineScript: |
-          # Parameters
-          $resourceGroup = "myResourceGroup"
-          $appName = "azureapps324598"
-          $planName = "myAppServicePlan"
-          $location = "westus"
-          $sku = "S1"
-          $runtime = "DOTNETCORE|7.0"
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: AzureCLI@2
+            displayName: 'Create and Configure Web App'
+            inputs:
+              azureSubscription: 'azureconnection'
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                # Verify Azure connection
+                Write-Host "##[section]Verifying Azure connection..."
+                az account show
+                if ($LASTEXITCODE -ne 0) { 
+                    Write-Host "##[error]Failed to authenticate with Azure"
+                    exit 1 
+                }
 
-          # Verify Azure connection
-          Write-Host "##[section]Verifying Azure connection..."
-          az account show
-          if ($LASTEXITCODE -ne 0) { 
-              Write-Host "##[error]Failed to authenticate with Azure"
-              exit 1 
-          }
+                # Create resource group if not exists
+                Write-Host "Creating/verifying resource group..."
+                az group create --name "$(resourceGroupName)" --location "$(location)"
+                if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          # Create resource group if not exists
-          if (-not (az group exists --name $resourceGroup)) {
-              Write-Host "Creating resource group..."
-              az group create --name $resourceGroup --location $location
-              if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+                # Create app service plan if not exists
+                Write-Host "Creating/verifying app service plan..."
+                az appservice plan create `
+                    --name "$(appServicePlanName)" `
+                    --resource-group "$(resourceGroupName)" `
+                    --location "$(location)" `
+                    --sku "S1" `
+                    --is-linux false
+                if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          # Create app service plan if not exists
-          $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-          if (-not $planExists) {
-              Write-Host "Creating app service plan..."
-              az appservice plan create `
-                --name $planName `
-                --resource-group $resourceGroup `
-                --location $location `
-                --sku $sku `
-                --is-linux false
-              if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+                # Create or update web app
+                Write-Host "Creating/updating web app..."
+                az webapp create `
+                    --name "$(appName)" `
+                    --resource-group "$(resourceGroupName)" `
+                    --plan "$(appServicePlanName)" `
+                    --runtime "DOTNETCORE|7.0"
+                if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          # Delete web app if exists
-          Write-Host "Checking for existing web app..."
-          $appExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-          if ($appExists) {
-              Write-Host "Deleting existing web app..."
-              az webapp delete `
-                --name $appName `
-                --resource-group $resourceGroup `
-                --keep-empty-plan true
-              Start-Sleep -Seconds 30
-          }
+                # Configure web app settings
+                Write-Host "Configuring web app settings..."
+                az webapp config set `
+                    --name "$(appName)" `
+                    --resource-group "$(resourceGroupName)" `
+                    --net-framework-version "v7.0" `
+                    --http20-enabled true `
+                    --min-tls-version "1.2" `
+                    --web-sockets-enabled false
+                if ($LASTEXITCODE -ne 0) { exit 1 }
 
-          # Create new web app
-          Write-Host "Creating new web app..."
-          az webapp create `
-            --name $appName `
-            --resource-group $resourceGroup `
-            --plan $planName `
-            --runtime $runtime
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          - task: AzureWebApp@1
+            displayName: 'Deploy to Azure Web App'
+            inputs:
+              azureSubscription: 'azureconnection'
+              appName: '$(appName)'
+              package: '$(Pipeline.Workspace)/drop/**/*.zip'
+              deploymentMethod: 'auto'
+# # Starter pipeline
+# # Start with a minimal pipeline that you can customize to build and deploy your code.
+# # Add steps that build, run tests, deploy, and more:
+# # https://aka.ms/yaml
 
-          # Configure web app settings
-          Write-Host "Configuring web app settings..."
-          az webapp config set `
-            --name $appName `
-            --resource-group $resourceGroup `
-            --net-framework-version "v7.0" `
-            --http20-enabled true `
-            --min-tls-version "1.2" `
-            --web-sockets-enabled false
+# # trigger:
+# # - main
 
-    - task: DotNetCoreCLI@2
-      displayName: 'Build and Publish'
-      inputs:
-        command: 'publish'
-        publishWebProjects: true
-        arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
-        zipAfterPublish: true
+# # pool:
+# #   vmImage: 'windows-latest'
 
-    - task: AzureWebApp@1
-      displayName: 'Deploy to Azure Web App'
-      inputs:
-        azureSubscription: 'azureconnection'
-        appName: '$(appName)'
-        package: '$(Build.ArtifactStagingDirectory)/**/*.zip'
-        deploymentMethod: 'auto'
+# trigger:
+#   - main
 
+# pool:
+#   vmImage: 'windows-latest'
 
 # stages:
 
@@ -207,20 +163,20 @@ stages:
 #     #     projectKey: 'AzureASPWebApp'
 #     #     projectName: 'baladevops_azureaspwebapp'
 #     #     projectVersion: '1.0'
+
 #     - task: DotNetCoreCLI@2
-#       displayName: Build
+#       displayName: 'Build'
 #       inputs:
-#         #azureSubscription: 'azureconnection'
 #         command: 'build'
 #         projects: '**/*.csproj'
-#         arguments: '--configuration $(buildConfiguration)'
-   
+#         arguments: '--configuration $(BuildConfiguration)'
+
 #     - task: DotNetCoreCLI@2
+#       displayName: 'Publish'
 #       inputs:
-#           #azureSubscription: 'azureconnection'
-#           command: 'publish'
-#           publishWebProjects: true
-#           arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+#         command: 'publish'
+#         publishWebProjects: true
+#         arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
 
 #     # - task: VSTest@2
 #     #   displayName: 'Test Assemblies'
@@ -247,8 +203,6 @@ stages:
 #     #     SearchPattern: '**/bin/**/*.pdb'
 #     #     symbolServerType: 'TeamServices'
 
-
-
 # - stage: Deploy
 #   displayName: 'Deploy to Azure App Service'
 #   dependsOn: Build
@@ -265,87 +219,255 @@ stages:
 #         scriptType: 'ps'
 #         scriptLocation: 'inlineScript'
 #         inlineScript: |
-#       # Parameters
+#           # Parameters
 #           $resourceGroup = "myResourceGroup"
 #           $appName = "azureapps324598"
 #           $planName = "myAppServicePlan"
 #           $location = "westus"
 #           $sku = "S1"
-#           $runtime = "DOTNETCORE|7.0" # Updated to use correct runtime format
+#           $runtime = "DOTNETCORE|7.0"
 
-#       # Verify Azure connection
-#       Write-Host "##[section]Verifying Azure connection..."
-#       az account show
-#       if ($LASTEXITCODE -ne 0) { 
-#           Write-Host "##[error]Failed to authenticate with Azure"
-#           exit 1 
-#       }
+#           # Verify Azure connection
+#           Write-Host "##[section]Verifying Azure connection..."
+#           az account show
+#           if ($LASTEXITCODE -ne 0) { 
+#               Write-Host "##[error]Failed to authenticate with Azure"
+#               exit 1 
+#           }
 
-#       # Create resource group if not exists
-#       if (-not (az group exists --name $resourceGroup)) {
-#           Write-Host "Creating resource group..."
-#           az group create --name $resourceGroup --location $location
-#           if ($LASTEXITCODE -ne 0) { exit 1 }
-#       }
+#           # Create resource group if not exists
+#           if (-not (az group exists --name $resourceGroup)) {
+#               Write-Host "Creating resource group..."
+#               az group create --name $resourceGroup --location $location
+#               if ($LASTEXITCODE -ne 0) { exit 1 }
+#           }
 
+#           # Create app service plan if not exists
+#           $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+#           if (-not $planExists) {
+#               Write-Host "Creating app service plan..."
+#               az appservice plan create `
+#                 --name $planName `
+#                 --resource-group $resourceGroup `
+#                 --location $location `
+#                 --sku $sku `
+#                 --is-linux false
+#               if ($LASTEXITCODE -ne 0) { exit 1 }
+#           }
 
-#       # Create app service plan if not exists
-#       $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-#       if (-not $planExists) {
-#           Write-Host "Creating app service plan..."
-#           az appservice plan create `
-#             --name $planName `
-#             --resource-group $resourceGroup `
-#             --location $location `
-#             --sku $sku `
-#             --is-linux false
-#           if ($LASTEXITCODE -ne 0) { exit 1 }
-#       }
+#           # Delete web app if exists
+#           Write-Host "Checking for existing web app..."
+#           $appExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+#           if ($appExists) {
+#               Write-Host "Deleting existing web app..."
+#               az webapp delete `
+#                 --name $appName `
+#                 --resource-group $resourceGroup `
+#                 --keep-empty-plan true
+#               Start-Sleep -Seconds 30
+#           }
 
-#       # Delete web app if exists (forcefully and silently)
-#       Write-Host "Checking for existing web app..."
-#       $appExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
-#       if ($appExists) {
-#           Write-Host "Deleting existing web app..."
-#           az webapp delete `
+#           # Create new web app
+#           Write-Host "Creating new web app..."
+#           az webapp create `
 #             --name $appName `
 #             --resource-group $resourceGroup `
-#             --keep-empty-plan true
-#           Start-Sleep -Seconds 30 # Wait for deletion to complete
-#       }
+#             --plan $planName `
+#             --runtime $runtime
+#           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-#       # Create new web app
-#       Write-Host "Creating new web app..."
-#       az webapp create `
-#         --name $appName `
-#         --resource-group $resourceGroup `
-#         --plan $planName `
-#         --runtime $runtime
-#       if ($LASTEXITCODE -ne 0) { exit 1 }
+#           # Configure web app settings
+#           Write-Host "Configuring web app settings..."
+#           az webapp config set `
+#             --name $appName `
+#             --resource-group $resourceGroup `
+#             --net-framework-version "v7.0" `
+#             --http20-enabled true `
+#             --min-tls-version "1.2" `
+#             --web-sockets-enabled false
 
-#       # Configure web app settings
-#       Write-Host "Configuring web app settings..."
-#       az webapp config set `
-#         --name $appName `
-#         --resource-group $resourceGroup `
-#         --net-framework-version "v7.0" `
-#         --http20-enabled true `
-#         --min-tls-version "1.2" `
-#         --web-sockets-enabled false
-#       if ($LASTEXITCODE -ne 0) { exit 1 }
+#     - task: DotNetCoreCLI@2
+#       displayName: 'Build and Publish'
+#       inputs:
+#         command: 'publish'
+#         publishWebProjects: true
+#         arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
+#         zipAfterPublish: true
 
-# - task: DotNetCoreCLI@2
-#   displayName: 'Build and Publish'
-#   inputs:
-#     command: 'publish'
-#     publishWebProjects: true
-#     arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
-#     zipAfterPublish: true
+#     - task: AzureWebApp@1
+#       displayName: 'Deploy to Azure Web App'
+#       inputs:
+#         azureSubscription: 'azureconnection'
+#         appName: '$(appName)'
+#         package: '$(Build.ArtifactStagingDirectory)/**/*.zip'
+#         deploymentMethod: 'auto'
 
-# - task: AzureWebApp@1
-#   displayName: 'Deploy to Azure Web App'
-#   inputs:
-#     azureSubscription: 'azureconnection'
-#     appName: '$(appName)'
-#     package: '$(Build.ArtifactStagingDirectory)/**/*.zip'
-#     deploymentMethod: 'auto'
+
+# # stages:
+
+# # - stage: Build
+# #   jobs:
+# #   - job: BuildJob
+# #     steps:
+# #     - task: NuGetToolInstaller@1
+# #       displayName: 'Use NuGet >=6.0.0'
+# #       inputs:
+# #         versionSpec: '>=6.0.0'
+
+# #     - task: NuGetCommand@2
+# #       displayName: 'NuGet restore'
+# #       inputs:
+# #         command: 'restore'
+# #         restoreSolution: '**/*.sln'
+
+# #     # - task: SonarCloudPrepare@3
+# #     #   displayName: 'Prepare analysis on SonarCloud'
+# #     #   inputs:
+# #     #     SonarQube: 'sonar'
+# #     #     organization: 'baladevops'
+# #     #     scannerMode: 'dotnet'
+# #     #     projectKey: 'AzureASPWebApp'
+# #     #     projectName: 'baladevops_azureaspwebapp'
+# #     #     projectVersion: '1.0'
+# #     - task: DotNetCoreCLI@2
+# #       displayName: Build
+# #       inputs:
+# #         #azureSubscription: 'azureconnection'
+# #         command: 'build'
+# #         projects: '**/*.csproj'
+# #         arguments: '--configuration $(buildConfiguration)'
+   
+# #     - task: DotNetCoreCLI@2
+# #       inputs:
+# #           #azureSubscription: 'azureconnection'
+# #           command: 'publish'
+# #           publishWebProjects: true
+# #           arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+
+# #     # - task: VSTest@2
+# #     #   displayName: 'Test Assemblies'
+# #     #   inputs:
+# #     #     testSelector: 'testAssemblies'
+# #     #     testAssemblyVer2: |
+# #     #       **\*test*.dll
+# #     #       !**\*TestAdapter.dll
+# #     #       !**\obj\**
+# #     #     platform: 'Any CPU'
+# #     #     configuration: 'Release'
+
+# #     # - task: SonarCloudAnalyze@3
+# #     #   displayName: 'Run Code Analysis'
+
+# #     # - task: SonarCloudPublish@3
+# #     #   displayName: 'Publish Quality Gate Result'
+# #     #   inputs:
+# #     #     pollingTimeoutSec: 300
+
+# #     # - task: PublishSymbols@2
+# #     #   displayName: 'Publish symbols path'
+# #     #   inputs:
+# #     #     SearchPattern: '**/bin/**/*.pdb'
+# #     #     symbolServerType: 'TeamServices'
+
+
+
+# # - stage: Deploy
+# #   displayName: 'Deploy to Azure App Service'
+# #   dependsOn: Build
+# #   jobs:
+# #   - job: DeployWebApp
+# #     displayName: 'Deploy Web App to Azure'
+# #     pool:
+# #       vmImage: 'windows-latest'
+# #     steps:
+# #     - task: AzureCLI@2
+# #       displayName: 'Create and Configure Web App'
+# #       inputs:
+# #         azureSubscription: 'azureconnection'
+# #         scriptType: 'ps'
+# #         scriptLocation: 'inlineScript'
+# #         inlineScript: |
+# #       # Parameters
+# #           $resourceGroup = "myResourceGroup"
+# #           $appName = "azureapps324598"
+# #           $planName = "myAppServicePlan"
+# #           $location = "westus"
+# #           $sku = "S1"
+# #           $runtime = "DOTNETCORE|7.0" # Updated to use correct runtime format
+
+# #       # Verify Azure connection
+# #       Write-Host "##[section]Verifying Azure connection..."
+# #       az account show
+# #       if ($LASTEXITCODE -ne 0) { 
+# #           Write-Host "##[error]Failed to authenticate with Azure"
+# #           exit 1 
+# #       }
+
+# #       # Create resource group if not exists
+# #       if (-not (az group exists --name $resourceGroup)) {
+# #           Write-Host "Creating resource group..."
+# #           az group create --name $resourceGroup --location $location
+# #           if ($LASTEXITCODE -ne 0) { exit 1 }
+# #       }
+
+
+# #       # Create app service plan if not exists
+# #       $planExists = az appservice plan show --name $planName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+# #       if (-not $planExists) {
+# #           Write-Host "Creating app service plan..."
+# #           az appservice plan create `
+# #             --name $planName `
+# #             --resource-group $resourceGroup `
+# #             --location $location `
+# #             --sku $sku `
+# #             --is-linux false
+# #           if ($LASTEXITCODE -ne 0) { exit 1 }
+# #       }
+
+# #       # Delete web app if exists (forcefully and silently)
+# #       Write-Host "Checking for existing web app..."
+# #       $appExists = az webapp show --name $appName --resource-group $resourceGroup --query "name" --output tsv 2>$null
+# #       if ($appExists) {
+# #           Write-Host "Deleting existing web app..."
+# #           az webapp delete `
+# #             --name $appName `
+# #             --resource-group $resourceGroup `
+# #             --keep-empty-plan true
+# #           Start-Sleep -Seconds 30 # Wait for deletion to complete
+# #       }
+
+# #       # Create new web app
+# #       Write-Host "Creating new web app..."
+# #       az webapp create `
+# #         --name $appName `
+# #         --resource-group $resourceGroup `
+# #         --plan $planName `
+# #         --runtime $runtime
+# #       if ($LASTEXITCODE -ne 0) { exit 1 }
+
+# #       # Configure web app settings
+# #       Write-Host "Configuring web app settings..."
+# #       az webapp config set `
+# #         --name $appName `
+# #         --resource-group $resourceGroup `
+# #         --net-framework-version "v7.0" `
+# #         --http20-enabled true `
+# #         --min-tls-version "1.2" `
+# #         --web-sockets-enabled false
+# #       if ($LASTEXITCODE -ne 0) { exit 1 }
+
+# # - task: DotNetCoreCLI@2
+# #   displayName: 'Build and Publish'
+# #   inputs:
+# #     command: 'publish'
+# #     publishWebProjects: true
+# #     arguments: '--configuration Release --output $(Build.ArtifactStagingDirectory)'
+# #     zipAfterPublish: true
+
+# # - task: AzureWebApp@1
+# #   displayName: 'Deploy to Azure Web App'
+# #   inputs:
+# #     azureSubscription: 'azureconnection'
+# #     appName: '$(appName)'
+# #     package: '$(Build.ArtifactStagingDirectory)/**/*.zip'
+# #     deploymentMethod: 'auto'
