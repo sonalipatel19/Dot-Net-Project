@@ -86,26 +86,76 @@ stages:
                     az group create --name "$(resourceGroupName)" --location "$(location)" --output none
                 }
 
-                # Create/verify app service plan
+                # Create/verify app service plan with retry logic
                 Write-Host "Creating/verifying app service plan..."
-                $planExists = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
-                if (-not $planExists) {
-                    Write-Host "Creating app service plan '$(appServicePlanName)'..."
-                    az appservice plan create --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" --sku B1 --location "$(location)" --output none
+                $maxRetries = 3
+                $retryCount = 0
+                $planCreated = $false
+
+                while (-not $planCreated -and $retryCount -lt $maxRetries) {
+                    try {
+                        $planExists = az appservice plan show --name "$(appServicePlanName)" --resource-group "$(resourceGroupName)" 2>$null
+                        if (-not $planExists) {
+                            Write-Host "Creating app service plan '$(appServicePlanName)'..."
+                            az appservice plan create `
+                                --name "$(appServicePlanName)" `
+                                --resource-group "$(resourceGroupName)" `
+                                --sku B1 `
+                                --location "$(location)" `
+                                --is-linux false
+                        }
+                        $planCreated = $true
+                    }
+                    catch {
+                        $retryCount++
+                        if ($retryCount -lt $maxRetries) {
+                            Write-Host "Retry $retryCount of $maxRetries for creating app service plan..."
+                            Start-Sleep -Seconds 30
+                        }
+                    }
                 }
 
-                # Create/verify web app
+                if (-not $planCreated) {
+                    Write-Host "##[error]Failed to create or verify App Service Plan after $maxRetries attempts"
+                    exit 1
+                }
+
+                # Create/verify web app with retry logic
                 Write-Host "Creating/verifying web app..."
-                $webappExists = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" --query "name" --output tsv 2>$null
-                if (-not $webappExists) {
-                    Write-Host "Creating web app '$(appName)'..."
-                    az webapp create --name "$(appName)" --resource-group "$(resourceGroupName)" --plan "$(appServicePlanName)" --runtime "dotnet:7" --output none
+                $retryCount = 0
+                $webappCreated = $false
+
+                while (-not $webappCreated -and $retryCount -lt $maxRetries) {
+                    try {
+                        $webappExists = az webapp show --name "$(appName)" --resource-group "$(resourceGroupName)" 2>$null
+                        if (-not $webappExists) {
+                            Write-Host "Creating web app '$(appName)'..."
+                            az webapp create `
+                                --name "$(appName)" `
+                                --resource-group "$(resourceGroupName)" `
+                                --plan "$(appServicePlanName)" `
+                                --runtime "dotnet:7"
+                        }
+                        $webappCreated = $true
+                    }
+                    catch {
+                        $retryCount++
+                        if ($retryCount -lt $maxRetries) {
+                            Write-Host "Retry $retryCount of $maxRetries for creating web app..."
+                            Start-Sleep -Seconds 30
+                        }
+                    }
+                }
+
+                if (-not $webappCreated) {
+                    Write-Host "##[error]Failed to create or verify Web App after $maxRetries attempts"
+                    exit 1
                 }
 
                 # Configure web app settings
                 Write-Host "Configuring web app settings..."
-                az webapp config set --name "$(appName)" --resource-group "$(resourceGroupName)" --always-on true --output none
-                az webapp config appsettings set --name "$(appName)" --resource-group "$(resourceGroupName)" --settings WEBSITE_RUN_FROM_PACKAGE="1" --output none
+                az webapp config set --name "$(appName)" --resource-group "$(resourceGroupName)" --always-on true
+                az webapp config appsettings set --name "$(appName)" --resource-group "$(resourceGroupName)" --settings WEBSITE_RUN_FROM_PACKAGE="1"
 
           - task: AzureWebApp@1
             displayName: 'Deploy to Azure Web App'
