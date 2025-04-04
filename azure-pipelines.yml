@@ -109,7 +109,6 @@ stages:
                                 --resource-group "$(resourceGroupName)" `
                                 --sku B1 `
                                 --location "$(location)" `
-                                --is-linux false `
                                 --verbose
 
                             Write-Host "App Service Plan creation result: $result"
