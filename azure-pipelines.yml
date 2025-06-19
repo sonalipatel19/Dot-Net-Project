@@ -101,7 +101,7 @@ stages:
           - task: AzureCLI@2
             displayName: 'Create and Verify Resources'
             inputs:
-              azureSubscription: 'azureconnection'
+              azureSubscription: 'azurewebapp'
               scriptType: 'ps'
               scriptLocation: 'inlineScript'
               inlineScript: |
@@ -230,7 +230,7 @@ stages:
           - task: AzureWebApp@1
             displayName: 'Deploy to Azure Web App'
             inputs:
-              azureSubscription: 'azureconnection'
+              azureSubscription: 'azurewebapp'
               appName: '$(appName)'
               package: '$(Pipeline.Workspace)/drop/**/*.zip'
               deploymentMethod: 'auto'
