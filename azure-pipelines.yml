@@ -35,8 +35,37 @@ stages:
               projectKey: 'devproj1_asp-netproject'
               projectName: 'ASP-NetProject'
           - task: DotNetCoreCLI@2
+            displayName: 'Build .Net Core'
             inputs:
               azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
               command: 'build'
               projects: '**/*.csproj'
               arguments: '--configuration $(buildConfiguration)'
+
+          - task: DotNetCoreCLI@2
+            displayName: 'Publish .Net Core'
+            inputs:
+              azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
+              command: 'publish'
+              publishWebProjects: true
+              arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+              zipAfterPublish: true
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish Build Artifacts'
+            inputs:
+              PathtoPublish: '$(Build.ArtifactStagingDirectory)'
+              ArtifactName: 'drop'
+              publishLocation: 'Container'
+
+          - task: AzureRmWebAppDeployment@5
+            inputs:
+              ConnectionType: 'AzureRM'
+              azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
+              appType: 'webAppLinux'
+              WebAppName: 'asp-net-proj'
+              deployToSlotOrASE: true
+              ResourceGroupName: 'demo'
+              SlotName: 'production'
+              packageForLinux: '$(System.DefaultWorkingDirectory)/**/*.zip'
+              RuntimeStack: 'DOTNETCORE|8.0'
+              DeploymentTypeLinux: 'oneDeploy'
