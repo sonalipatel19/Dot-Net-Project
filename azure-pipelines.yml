@@ -2,7 +2,7 @@ trigger:
   - prod
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: 'windows-latest'
 
 stages:
   - stage: 'InstallNuGet'
