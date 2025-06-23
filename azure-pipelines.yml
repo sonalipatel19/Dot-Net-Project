@@ -21,19 +21,7 @@ stages:
               command: 'restore'
               restoreSolution: '**/*.sln'
              
-  - stage: 'BuildSonarAnalysis'
-    displayName: 'Build SonarQube Analysis'
-    jobs:
-      - job: 'BuildSonar'
-        displayName: 'Build Sonar Analysis'
-        steps:
-          - task: SonarCloudPrepare@3
-            inputs:
-              SonarQube: 'sonar'
-              organization: 'devproj1'
-              scannerMode: 'dotnet'
-              projectKey: 'devproj1_asp-netproject'
-              projectName: 'ASP-NetProject'
+
           - task: DotNetCoreCLI@2
             displayName: 'Build .Net Core'
             inputs:
