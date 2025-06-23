@@ -21,7 +21,13 @@ stages:
               command: 'restore'
               restoreSolution: '**/*.sln'
              
-
+          - task: SonarCloudPrepare@3
+            inputs:
+              SonarQube: 'sonar'
+              organization: 'devproj1'
+              scannerMode: 'dotnet'
+              projectKey: 'devproj1_asp-netproject'
+              projectName: 'ASP-NetProject' 
           - task: DotNetCoreCLI@2
             displayName: 'Build .Net Core'
             inputs:
@@ -45,6 +51,13 @@ stages:
               ArtifactName: 'drop'
               publishLocation: 'Container'
 
+          - task: SonarCloudAnalyze@3
+            displayName: 'Run Code Analysis'
+            
+          - task: SonarCloudPublish@3
+            displayName: 'Publish Quality Gate Result'
+            inputs:
+              pollingTimeoutSec: '300'
           - task: AzureRmWebAppDeployment@5
             inputs:
               ConnectionType: 'AzureRM'
@@ -58,31 +71,7 @@ stages:
               RuntimeStack: 'DOTNETCORE|8.0'
               DeploymentTypeLinux: 'oneDeploy'
             
-  - stage: 'BuildSonarAnalysis'
-    dependsOn: 'InstallNuGet'
-    condition: 'succeeded()'
-    displayName: 'Build SonarQube Analysis'
-    jobs:
-      - job: 'BuildSonar'
-        displayName: 'Build Sonar Analysis'
-        steps:
-          - task: DownloadBuildArtifacts@1
-            displayName: 'Download the Artifact'
-            inputs:
-              artifactName: 'drop'
-              downloadPath: '$(System.ArtifactsDirectory)'
-          - task: SonarCloudPrepare@3
-            inputs:
-              SonarQube: 'sonar'
-              organization: 'devproj1'
-              scannerMode: 'dotnet'
-              projectKey: 'devproj1_asp-netproject'
-              projectName: 'ASP-NetProject' 
 
-          - task: SonarCloudAnalyze@3
-            displayName: 'Run Code Analysis'
-            
-          - task: SonarCloudPublish@3
-            displayName: 'Publish Quality Gate Result'
-            inputs:
-              pollingTimeoutSec: '300'
+          
+
+          
