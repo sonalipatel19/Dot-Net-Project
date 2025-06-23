@@ -12,5 +12,19 @@ stages:
         displayName: 'Install NuGet Tool'
         steps:
           - task: NuGetToolInstaller@1
+            displayName: 'Install NuGet Tool'
             inputs:
-              versionSpec: ''
+              versionSpec: '6.14.0'
+          - task: NuGetCommand@2
+            displayName: 'NuGet restore'
+            inputs:
+              command: 'restore'
+              restoreSolution: '**/*.sln'
+             
+  - stage: 'BuildSonarAnalysis'
+    displayName: 'Build SonarQube Analysis'
+    jobs:
+      - job: 'BuildSonar'
+        displayName: 'Build Sonar Analysis'
+        steps:
+          - 
