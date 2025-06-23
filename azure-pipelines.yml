@@ -49,7 +49,7 @@ stages:
             inputs:
               ConnectionType: 'AzureRM'
               azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
-              appType: 'webAppLinux'
+              appType: 'webApp'
               WebAppName: 'asp-net-proj'
               deployToSlotOrASE: true
               ResourceGroupName: 'demo'
@@ -57,3 +57,5 @@ stages:
               packageForLinux: '$(Build.ArtifactStagingDirectory)/**/*.zip'
               RuntimeStack: 'DOTNETCORE|8.0'
               DeploymentTypeLinux: 'oneDeploy'
+            
+            
