@@ -27,4 +27,16 @@ stages:
       - job: 'BuildSonar'
         displayName: 'Build Sonar Analysis'
         steps:
-          - 
+          - task: SonarCloudPrepare@3
+            inputs:
+              SonarQube: 'sonar'
+              organization: 'devproj1'
+              scannerMode: 'dotnet'
+              projectKey: 'devproj1_asp-netproject'
+              projectName: 'ASP-NetProject'
+          - task: DotNetCoreCLI@2
+            inputs:
+              azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
+              command: 'build'
+              projects: '**/*.csproj'
+              arguments: '--configuration $(buildConfiguration)'
