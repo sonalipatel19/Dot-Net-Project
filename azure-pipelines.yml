@@ -21,13 +21,6 @@ stages:
               command: 'restore'
               restoreSolution: '**/*.sln'
              
-          - task: SonarCloudPrepare@3
-            inputs:
-              SonarQube: 'sonar'
-              organization: 'devproj1'
-              scannerMode: 'dotnet'
-              projectKey: 'devproj1_asp-netproject'
-              projectName: 'ASP-NetProject' 
           - task: DotNetCoreCLI@2
             displayName: 'Build .Net Core'
             inputs:
@@ -51,13 +44,7 @@ stages:
               ArtifactName: 'drop'
               publishLocation: 'Container'
 
-          - task: SonarCloudAnalyze@3
-            displayName: 'Run Code Analysis'
-            
-          - task: SonarCloudPublish@3
-            displayName: 'Publish Quality Gate Result'
-            inputs:
-              pollingTimeoutSec: '300'
+        
           - task: AzureRmWebAppDeployment@5
             inputs:
               ConnectionType: 'AzureRM'
@@ -71,7 +58,38 @@ stages:
               RuntimeStack: 'DOTNETCORE|8.0'
               DeploymentTypeLinux: 'oneDeploy'
             
-
+  - stage: 'BuildSonarAnalysis'
+    displayName: 'Build SonarQube Analysis'
+    jobs:
+      - job: 'BuildSonar'
+        displayName: 'Build Sonar Analysis'
+        steps:
+          - task: SonarCloudPrepare@3
+            inputs:
+              SonarQube: 'sonar'
+              organization: 'devproj1'
+              scannerMode: 'dotnet'
+              projectKey: 'devproj1_asp-netproject'
+              projectName: 'ASP-NetProject'
           
-
+          - task: NuGetCommand@2
+            displayName: 'NuGet restore'
+            inputs:
+              command: 'restore'
+              restoreSolution: '**/*.sln'
           
+          - task: DotNetCoreCLI@2
+            displayName: 'Build .Net Core'
+            inputs:
+              azureSubscription: 'Azure subscription 1(1385ca62-7cc4-4229-b0dc-3eec83590cd8)'
+              command: 'build'
+              projects: '**/*.csproj'
+              arguments: '--configuration $(buildConfiguration)'
+
+          - task: SonarCloudAnalyze@3
+            displayName: 'Run Code Analysis'
+            
+          - task: SonarCloudPublish@3
+            displayName: 'Publish Quality Gate Result'
+            inputs:
+              pollingTimeoutSec: '300'    
