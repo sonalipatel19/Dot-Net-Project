@@ -60,7 +60,7 @@ stages:
             
   - stage: 'BuildSonarAnalysis'
     dependsOn: 'InstallNuGet'
-    condition: 'succeeded(InstallNuGet)'
+    condition: 'succeeded()'
     displayName: 'Build SonarQube Analysis'
     jobs:
       - job: 'BuildSonar'
