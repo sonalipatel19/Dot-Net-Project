@@ -94,13 +94,3 @@ stages:
             inputs:
               pollingTimeoutSec: '300'    
         
-  - stage: 'BuildDockerImage'
-    displayName: "Build Docker Image"
-    jobs:
-      - job: 'BuildDockerImage'
-        displayName: 'Build Docker Image'
-        steps:
-          - task: Docker@2
-            inputs:
-              command: 'buildAndPush'
-              Dockerfile: '**/Dockerfile'
